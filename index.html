@@ -18,6 +18,7 @@
     <p>أمن المنافذ — متابعة الجنود</p>
   </div>
   <span id="syncBadge" class="badge">محلي</span>
+  <button id="switchRoleBtn" class="btn ghost small hidden">تغيير الواجهة</button>
 </header>
 
 <div id="installBanner" class="install hidden">
@@ -27,7 +28,16 @@
   <p id="installHint" class="hint hidden"></p>
 </div>
 
-<nav class="tabs">
+<section id="roleGate" class="role-gate hidden">
+  <div class="card identity">
+    <img src="icons/logo.jpg" alt="" class="logo big-logo">
+    <h2>أنت داخل بصفتك إيه؟</h2>
+    <button id="chooseSoldierBtn" class="btn gold big">🪖 جندي</button>
+    <button id="chooseAdminBtn" class="btn big">🛡️ أدمن</button>
+  </div>
+</section>
+
+<nav class="tabs hidden" id="mainTabs">
   <button class="tab active" data-view="soldierView">الجندي</button>
   <button class="tab" data-view="adminView">لوحة الأدمن</button>
   <button class="tab" data-view="outletsView">المنافذ (<span id="outletCount">199</span>)</button>
@@ -41,7 +51,12 @@
     <label>الاسم الثلاثي<input id="regName" placeholder="مثال: أحمد محمد علي" autocomplete="name"></label>
     <label>رقم التليفون<input id="regPhone" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel"></label>
     <label>الدرجة<input id="regRank" value="جندي"></label>
-    <label>المنفذ المكلف به<select id="regOutlet"></select></label>
+    <label>ابحث عن منفذك واضغط عليه
+      <input id="regOutletSearch" placeholder="اكتب اسم المنفذ... مثال: كعبيش" autocomplete="off">
+    </label>
+    <div id="regOutletResults" class="picker-results"></div>
+    <p id="regOutletSelected" class="selected-outlet hidden"></p>
+    <input type="hidden" id="regOutlet">
     <button id="registerBtn" class="btn gold big">تسجيل</button>
     <p class="hint">الموقع لا يُشارك إلا بموافقتك وبضغطة زر «شارك موقعي»، وتقدر توقفه في أي وقت. لازم إنترنت عشان الموقع يوصل.</p>
   </div>
@@ -57,6 +72,16 @@
     <button id="shareBtn" class="btn gold big">📍 شارك موقعي</button>
     <button id="checkinBtn" class="btn green big">✅ أنا فرد الأمن هنا دلوقت</button>
     <p id="checkinStatus" class="hint center"></p>
+    <div class="card">
+      <h3>منفذي</h3>
+      <label>ابحث عن المنفذ واضغط عليه عشان تضيف نفسك فيه
+        <input id="myOutletSearch" placeholder="اكتب اسم المنفذ..." autocomplete="off">
+      </label>
+      <div id="myOutletResults" class="picker-results"></div>
+      <p id="myOutletSelected" class="selected-outlet hidden"></p>
+      <input type="hidden" id="myOutletPick">
+      <button id="saveMyOutletBtn" class="btn gold">حفظ المنفذ</button>
+    </div>
     <div class="card">
       <h3>التنبيهات</h3>
       <div id="myAlerts"><p class="hint">لا توجد تنبيهات.</p></div>
@@ -105,7 +130,12 @@
       <label>الاسم الثلاثي<input id="sName"></label>
       <label>رقم التليفون<input id="sPhone" inputmode="tel"></label>
       <label>الدرجة<input id="sRank" value="جندي"></label>
-      <label>المنفذ<select id="sOutlet"></select></label>
+      <label>ابحث عن المنفذ واضغط عليه
+        <input id="sOutletSearch" placeholder="اكتب اسم المنفذ..." autocomplete="off">
+      </label>
+      <div id="sOutletResults" class="picker-results"></div>
+      <p id="sOutletSelected" class="selected-outlet hidden"></p>
+      <input type="hidden" id="sOutlet">
       <button id="saveSoldierBtn" class="btn gold">حفظ الجندي</button>
       <button id="clearSoldierBtn" class="btn ghost">تفريغ</button>
     </div>
