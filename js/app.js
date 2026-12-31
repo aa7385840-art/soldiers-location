@@ -40,13 +40,38 @@
     });
   });
 
-  // ---------- Outlet selects & list ----------
-  function fillOutletSelect(sel, selected) {
-    sel.innerHTML = '<option value="">— اختر المنفذ —</option>' +
-      outlets.map(o => `<option value="${o.id}" ${String(selected) === String(o.id) ? "selected" : ""}>${esc(o.name)}</option>`).join("");
+  // ---------- Outlet search pickers ----------
+  function normAr(t) {
+    return String(t || "").replace(/[\u064B-\u0652\u0640]/g, "")
+      .replace(/[إأآا]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").trim().toLowerCase();
   }
-  fillOutletSelect($("regOutlet"));
-  fillOutletSelect($("sOutlet"));
+  const pickers = {};
+  function makePicker(key, searchId, resultsId, hiddenId, selectedId) {
+    const search = $(searchId), results = $(resultsId), hidden = $(hiddenId), selected = $(selectedId);
+    function setPicked(id) {
+      const o = outletById(id);
+      hidden.value = o ? o.id : "";
+      selected.classList.toggle("hidden", !o);
+      selected.textContent = o ? "✅ المنفذ المختار: " + o.name : "";
+      if (o) search.value = o.name;
+      results.innerHTML = "";
+    }
+    function show() {
+      const q = normAr(search.value);
+      if (!q) { results.innerHTML = '<p class="hint">اكتب أول حروف من اسم المنفذ وهيظهر لك.</p>'; return; }
+      const list = outlets.filter(o => normAr(o.name).includes(q)).slice(0, 30);
+      results.innerHTML = list.length
+        ? list.map(o => `<button type="button" data-pick="${o.id}">${esc(o.name)}</button>`).join("")
+        : '<p class="hint">لا يوجد منفذ بالاسم ده، جرّب كلمة تانية.</p>';
+      results.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => setPicked(b.dataset.pick)));
+    }
+    search.addEventListener("input", () => { hidden.value = ""; selected.classList.add("hidden"); show(); });
+    search.addEventListener("focus", show);
+    pickers[key] = { setPicked };
+  }
+  makePicker("reg", "regOutletSearch", "regOutletResults", "regOutlet", "regOutletSelected");
+  makePicker("my", "myOutletSearch", "myOutletResults", "myOutletPick", "myOutletSelected");
+  makePicker("s", "sOutletSearch", "sOutletResults", "sOutlet", "sOutletSelected");
   $("outletCount").textContent = outlets.length;
 
   function renderOutlets(filter) {
@@ -75,6 +100,7 @@
     $("myRank").textContent = me.rank || "جندي";
     const o = outletById(me.outletId);
     $("myOutlet").textContent = o ? "المنفذ: " + o.name : "لم يُحدد منفذ بعد";
+    pickers.my.setPicked(me.outletId || "");
     renderMyAlerts();
   }
   $("registerBtn").addEventListener("click", () => {
@@ -82,16 +108,27 @@
     const phone = $("regPhone").value.trim();
     if (name.split(/\s+/).length < 3) return toast("اكتب الاسم الثلاثي كامل");
     if (!/^01\d{9}$/.test(phone.replace(/\s/g, ""))) return toast("اكتب رقم تليفون صحيح 11 رقم يبدأ بـ01");
+    if (!$("regOutlet").value) return toast("ابحث عن منفذك واضغط عليه عشان تضيف نفسك فيه");
     let s = Store.state.soldiers.find(x => x.phone === phone);
     if (!s) s = { id: Store.uid() };
     Object.assign(s, { name, phone, rank: $("regRank").value.trim() || "جندي", outletId: $("regOutlet").value || s.outletId || "" });
     Store.upsertSoldier(s);
     Store.setMe(s);
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
+    localStorage.setItem("appRole", "soldier"); applyRole();
     toast("تم التسجيل، أهلًا " + name);
     renderSoldierHome(); renderAdmin();
   });
   $("logoutBtn").addEventListener("click", () => { stopSharing(); Store.setMe(null); renderSoldierHome(); });
+  $("saveMyOutletBtn").addEventListener("click", () => {
+    const me = currentSoldier();
+    if (!me) return;
+    if (!$("myOutletPick").value) return toast("ابحث عن المنفذ واضغط عليه الأول");
+    me.outletId = $("myOutletPick").value;
+    Store.upsertSoldier(me); Store.setMe(me);
+    toast("تمت إضافتك في منفذ " + (outletById(me.outletId) || {}).name + " ✅");
+    renderSoldierHome(); renderAdmin();
+  });
 
   function stopSharing() {
     if (watchId !== null) navigator.geolocation.clearWatch(watchId);
@@ -200,7 +237,7 @@
   }
   $("adminLoginBtn").addEventListener("click", () => {
     if ($("adminPass").value === (cfg.adminPassword || "")) {
-      adminIn = true; sessionStorage.setItem("adminIn", "1"); renderAdminGate();
+      adminIn = true; sessionStorage.setItem("adminIn", "1"); localStorage.setItem("appRole", "admin"); applyRole(); renderAdminGate();
     } else toast("كلمة المرور غير صحيحة");
   });
   $("adminLogoutBtn").addEventListener("click", () => { adminIn = false; sessionStorage.removeItem("adminIn"); renderAdminGate(); });
@@ -233,7 +270,7 @@
       if (!s) return;
       $("editId").value = s.id; $("sSerial").value = s.serial || "";
       $("sName").value = s.name; $("sPhone").value = s.phone || "";
-      $("sRank").value = s.rank || "جندي"; fillOutletSelect($("sOutlet"), s.outletId);
+      $("sRank").value = s.rank || "جندي"; pickers.s.setPicked(s.outletId || "");
       window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
     }));
     document.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
@@ -267,10 +304,12 @@
       rank: $("sRank").value.trim() || "جندي", outletId: $("sOutlet").value
     });
     $("editId").value = ""; $("sSerial").value = ""; $("sName").value = ""; $("sPhone").value = "";
+    pickers.s.setPicked(""); $("sOutletSearch").value = "";
     toast("تم حفظ الجندي"); renderAdmin();
   });
   $("clearSoldierBtn").addEventListener("click", () => {
     $("editId").value = ""; $("sSerial").value = ""; $("sName").value = ""; $("sPhone").value = ""; $("sRank").value = "جندي";
+    pickers.s.setPicked(""); $("sOutletSearch").value = "";
   });
 
   $("sendAlertBtn").addEventListener("click", () => {
@@ -376,6 +415,33 @@
     });
   }
 
+  // ---------- Separate interfaces: soldier / admin ----------
+  function applyRole() {
+    let role = localStorage.getItem("appRole");
+    if (!role && adminIn) role = "admin";
+    if (!role && currentSoldier()) role = "soldier";
+    $("roleGate").classList.toggle("hidden", !!role);
+    $("mainTabs").classList.toggle("hidden", !role);
+    $("switchRoleBtn").classList.toggle("hidden", !role);
+    if (!role) {
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      return;
+    }
+    document.querySelectorAll(".tab").forEach(t => {
+      const show = t.dataset.view === "outletsView" ||
+        (role === "soldier" && t.dataset.view === "soldierView") ||
+        (role === "admin" && t.dataset.view === "adminView");
+      t.classList.toggle("hidden", !show);
+    });
+    const home = role === "admin" ? "adminView" : "soldierView";
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.view === home));
+    document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === home));
+    if (role === "admin") { renderAdminGate(); drawMap(); }
+  }
+  $("chooseSoldierBtn").addEventListener("click", () => { localStorage.setItem("appRole", "soldier"); applyRole(); });
+  $("chooseAdminBtn").addEventListener("click", () => { localStorage.setItem("appRole", "admin"); applyRole(); });
+  $("switchRoleBtn").addEventListener("click", () => { localStorage.removeItem("appRole"); applyRole(); });
+
   // ---------- PWA install ----------
   let deferredPrompt = null;
   window.addEventListener("beforeinstallprompt", e => {
@@ -400,6 +466,7 @@
   Store.onChange(() => { renderMyAlerts(); if (adminIn) renderAdmin(); });
   renderSoldierHome();
   renderAdminGate();
+  applyRole();
   Store.initFirebase().then(ok => {
     $("syncBadge").textContent = ok ? "مزامنة Firebase" : "محلي";
     renderSoldierHome(); renderAdmin();
