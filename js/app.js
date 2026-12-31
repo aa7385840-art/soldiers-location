@@ -131,10 +131,10 @@
       if (r === "granted") return toast("تم تفعيل الإشعارات ✅");
     }
     const urls = {
-      battery: "intent:#Intent;action=android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS;end",
-      data: "intent:#Intent;action=android.settings.DATA_USAGE_SETTINGS;end",
-      app: "intent:#Intent;action=android.settings.SETTINGS;end",
-      notif: "intent:#Intent;action=android.settings.APP_NOTIFICATION_SETTINGS;end"
+      battery: "intent://#Intent;action=android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS;end",
+      data: "intent://#Intent;action=android.settings.DATA_USAGE_SETTINGS;end",
+      app: "intent://#Intent;action=android.settings.SETTINGS;end",
+      notif: "intent://#Intent;action=android.settings.APP_NOTIFICATION_SETTINGS;end"
     };
     location.href = urls[kind] || urls.app;
   }));
