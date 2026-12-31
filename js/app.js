@@ -134,7 +134,7 @@
     });
   });
   let wakeLock = null;
-  $("wakeLockBtn").addEventListener("click", async () => {
+  if ($("wakeLockBtn")) $("wakeLockBtn").addEventListener("click", async () => {
     try {
       if (wakeLock) { await wakeLock.release(); wakeLock = null; $("wakeLockBtn").textContent = "💡 خلي الشاشة صاحية أثناء الخدمة"; toast("تم إيقاف إبقاء الشاشة صاحية"); return; }
       wakeLock = await navigator.wakeLock.request("screen");
@@ -142,7 +142,7 @@
       toast("الشاشة هتفضل صاحية طول ما البرنامج مفتوح");
     } catch (e) { toast("المتصفح لا يدعم إبقاء الشاشة صاحية"); }
   });
-  $("notifBtn").addEventListener("click", async () => {
+  if ($("notifBtn")) $("notifBtn").addEventListener("click", async () => {
     if (!("Notification" in window)) return toast("المتصفح لا يدعم الإشعارات");
     const r = await Notification.requestPermission();
     toast(r === "granted" ? "تم تفعيل الإشعارات ✅" : "الإشعارات مرفوضة — فعّلها من إعدادات التطبيق");
@@ -554,7 +554,7 @@
     if (!role && currentSoldier()) role = "soldier";
     $("roleGate").classList.toggle("hidden", !!role);
     $("mainTabs").classList.toggle("hidden", !role);
-    $("switchRoleBtn").classList.toggle("hidden", !role);
+    if ($("switchRoleBtn")) $("switchRoleBtn").classList.toggle("hidden", !role);
     if (!role) {
       document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
       return;
@@ -572,7 +572,7 @@
   }
   $("chooseSoldierBtn").addEventListener("click", () => { localStorage.setItem("appRole", "soldier"); applyRole(); });
   $("chooseAdminBtn").addEventListener("click", () => { localStorage.setItem("appRole", "admin"); applyRole(); });
-  $("switchRoleBtn").addEventListener("click", () => { localStorage.removeItem("appRole"); applyRole(); });
+  if ($("switchRoleBtn")) $("switchRoleBtn").addEventListener("click", () => { localStorage.removeItem("appRole"); applyRole(); });
 
   // ---------- PWA install ----------
   let deferredPrompt = null;
