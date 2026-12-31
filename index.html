@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/style.css?v=9">
+<link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
 <header class="topbar">
@@ -93,9 +93,12 @@
     <div class="card">
       <h3>إعدادات التشغيل في الخلفية</h3>
       <p class="hint">عشان الموقع يفضل يتحدث والبرنامج في الخلفية، خلي البطارية والبيانات «بدون قيود». الأزرار دي تفتح إعدادات الموبايل على طول وانت تختار:</p>
-      <div class="switch-row"><span>🔋 البطارية بدون تقييد</span><label class="switch"><input type="checkbox" id="batterySwitch"><span class="slider"></span></label></div>
-      <div class="switch-row"><span>📶 البيانات بدون توفير</span><label class="switch"><input type="checkbox" id="dataSwitch"><span class="slider"></span></label></div>
-      <p class="hint">اسحب المفتاح وهيفتح إعدادات الموبايل: اختر التطبيق وخليه «بدون قيود» للبطارية، وفعّل البيانات في الخلفية واقفل توفير البيانات عنه، وبعدين ارجع للبرنامج.</p>
+      <div class="setting-row" data-settings="battery"><span>🔋 البطارية</span><b>الاستخدام غير المحدّد بقيود</b></div>
+      <div class="setting-row" data-settings="data"><span>📶 بيانات الخلفية</span><b>مفعّلة</b></div>
+      <div class="setting-row" data-settings="data"><span>🌐 الاستخدام غير المقيّد للبيانات</span><b>مفعّل</b></div>
+      <div class="setting-row" data-settings="notif"><span>🔔 الإشعارات</span><b>مسموح بها</b></div>
+      <div class="setting-row" data-settings="app"><span>⏸️ إيقاف النشاط عند عدم الاستخدام</span><b>مقفول</b></div>
+      <p class="hint">دوس على أي إعداد وهيفتح إعدادات الهاتف تظبطه زي ما هو مكتوب وترجع للبرنامج.</p>
       <p class="hint">الخطوات: إعدادات التطبيق ← البطارية ← «بدون قيود»، وبعدين البيانات ← فعّل «السماح في الخلفية». واقفل وضع توفير البطارية أو استثني التطبيق منه.</p>
       <p id="batteryInfo" class="hint"></p>
     </div>
@@ -197,9 +200,9 @@
 
 <div id="toast" class="toast hidden"></div>
 
-<script src="js/config.js?v=9"></script>
-<script src="js/outlets-data.js?v=9"></script>
-<script src="js/store.js?v=9"></script>
-<script src="js/app.js?v=9"></script>
+<script src="js/config.js?v=11"></script>
+<script src="js/outlets-data.js?v=11"></script>
+<script src="js/store.js?v=11"></script>
+<script src="js/app.js?v=11"></script>
 </body>
 </html>

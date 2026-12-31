@@ -1,4 +1,4 @@
-const CACHE = "mostaqbal-soldiers-v9";
+const CACHE = "mostaqbal-soldiers-v11";
 const ASSETS = [
   ".", "index.html", "css/style.css",
   "js/config.js", "js/outlets-data.js", "js/store.js", "js/app.js",
