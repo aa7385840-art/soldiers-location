@@ -128,6 +128,9 @@
 
     <div class="card">
       <h3>الجنود</h3>
+      <label>ابحث عن جندي بالاسم أو رقم التليفون أو المنفذ
+        <input id="soldierSearch" placeholder="اكتب للبحث... (يشمل المحذوفين للاسترجاع)" autocomplete="off">
+      </label>
       <div id="soldierList"></div>
       <h4>إضافة / تعديل جندي</h4>
       <input type="hidden" id="editId">
@@ -156,6 +159,19 @@
     <div class="card">
       <h3>تسجيلات الحضور الأخيرة</h3>
       <div id="checkinList"><p class="hint">لا توجد تسجيلات بعد.</p></div>
+    </div>
+    <div class="card">
+      <h3>إدارة الأدمن</h3>
+      <div id="adminList"></div>
+      <h4>إضافة أدمن تاني</h4>
+      <label>اسم الأدمن<input id="newAdminName" placeholder="مثال: محمد علي"></label>
+      <label>كلمة مرور الأدمن الجديد<input id="newAdminPass" type="password"></label>
+      <button id="addAdminBtn" class="btn gold">إضافة أدمن</button>
+      <h4>تغيير كلمة مروري</h4>
+      <label>كلمة المرور الحالية<input id="curAdminPass" type="password"></label>
+      <label>كلمة المرور الجديدة<input id="newMyPass" type="password"></label>
+      <label>تأكيد كلمة المرور الجديدة<input id="newMyPass2" type="password"></label>
+      <button id="changePassBtn" class="btn gold">تغيير كلمة المرور</button>
     </div>
     <button id="adminLogoutBtn" class="btn ghost">خروج الأدمن</button>
   </div>
