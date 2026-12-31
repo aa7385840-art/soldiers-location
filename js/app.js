@@ -102,6 +102,7 @@
     $("myOutlet").textContent = o ? "المنفذ: " + o.name : "لم يُحدد منفذ بعد";
     pickers.my.setPicked(me.outletId || "");
     renderMyAlerts();
+    updateLocWarning();
   }
   $("registerBtn").addEventListener("click", () => {
     const name = $("regName").value.trim();
@@ -140,13 +141,19 @@
     }
     $("shareBtn").textContent = "📍 شارك موقعي";
     $("locStatus").textContent = "الموقع: غير مشارك";
+    if (typeof updateLocWarning === "function") updateLocWarning();
   }
-  $("shareBtn").addEventListener("click", () => {
+  function updateLocWarning() {
     const me = currentSoldier();
-    if (!me) return;
-    if (sharing) { stopSharing(); toast("تم إيقاف مشاركة الموقع"); renderAdmin(); return; }
+    $("locWarning").classList.toggle("hidden", !me || sharing);
+  }
+  function startSharing() {
+    const me = currentSoldier();
+    if (!me || sharing) return;
     if (!("geolocation" in navigator)) return toast("المتصفح لا يدعم تحديد الموقع");
     sharing = true;
+    localStorage.setItem("sharingOn", "1");
+    updateLocWarning();
     $("shareBtn").textContent = "⏹ إيقاف مشاركة الموقع";
     $("locStatus").textContent = "الموقع: جارٍ التحديد...";
     watchId = navigator.geolocation.watchPosition(pos => {
@@ -159,11 +166,31 @@
       renderAdmin();
     }, err => {
       sharing = false;
+      updateLocWarning();
+      notify("⚠️ اللوكيشين مقفول", "خلي اللوكيشين مفتوح على طول عشان موقعك يوصل للأدمن ويستمر تحديثه.");
       $("shareBtn").textContent = "📍 شارك موقعي";
       $("locStatus").textContent = "الموقع: تعذر التحديد — فعّل إذن الموقع والـGPS";
       toast("فعّل إذن الموقع من إعدادات المتصفح");
     }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+  }
+  $("shareBtn").addEventListener("click", () => {
+    if (sharing) { localStorage.setItem("sharingOn", "0"); stopSharing(); updateLocWarning(); toast("تم إيقاف مشاركة الموقع"); renderAdmin(); return; }
+    startSharing();
   });
+  $("locWarningBtn").addEventListener("click", startSharing);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && localStorage.getItem("sharingOn") === "1") startSharing();
+  });
+  setInterval(() => {
+    const me = currentSoldier();
+    if (!me || sharing) return;
+    updateLocWarning();
+    const last = Number(localStorage.getItem("lastLocRemind") || 0);
+    if (Date.now() - last > 10 * 60000) {
+      localStorage.setItem("lastLocRemind", String(Date.now()));
+      notify("⚠️ اللوكيشين مقفول", "خلي اللوكيشين مفتوح على طول عشان موقعك يوصل للأدمن ويستمر تحديثه حتى وانت مش بتستخدم البرنامج.");
+    }
+  }, 60000);
 
   $("checkinBtn").addEventListener("click", () => {
     const me = currentSoldier();
@@ -261,7 +288,8 @@
       const mapLink = loc && loc.lat ? ` <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${loc.lat},${loc.lng}">موقعه</a>` : "";
       return `<div class="row"><span><span class="dot ${statusClass[st]}"></span><b>${esc(s.name)}</b> — ${esc(s.rank || "جندي")}<br>
         <span class="hint">${esc(s.phone || "")} · ${o ? esc(o.name) : "بدون منفذ"} · ${statusLabel[st]}${loc && loc.at ? " · آخر تحديث " + new Date(loc.at).toLocaleTimeString("ar-EG") : ""}</span>${mapLink}</span>
-        <span><button class="btn small" data-edit="${s.id}">تعديل</button>
+        <span>${st === "off" ? `<button class="btn small" data-loc-alert="${s.id}">🔔 تنبيه فتح اللوكيشين</button>` : ""}
+        <button class="btn small" data-edit="${s.id}">تعديل</button>
         <button class="btn danger" data-del="${s.id}">حذف</button></span></div>`;
     }).join("") : '<p class="hint">لا يوجد جنود بعد. أضف جنديًا أو استورد من Excel.</p>';
 
@@ -272,6 +300,10 @@
       $("sName").value = s.name; $("sPhone").value = s.phone || "";
       $("sRank").value = s.rank || "جندي"; pickers.s.setPicked(s.outletId || "");
       window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+    }));
+    document.querySelectorAll("[data-loc-alert]").forEach(b => b.addEventListener("click", () => {
+      Store.addAlert({ text: "⚠️ اللوكيشين مقفول. خلي اللوكيشين مفتوح على طول عشان موقعك يوصل ويستمر تحديثه حتى وانت مش بتستخدم البرنامج.", target: b.dataset.locAlert, at: Date.now() });
+      toast("تم إرسال تنبيه فتح اللوكيشين 🔔");
     }));
     document.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
       const s = soldiers.find(x => x.id === b.dataset.del);
@@ -467,6 +499,8 @@
   renderSoldierHome();
   renderAdminGate();
   applyRole();
+  if (currentSoldier() && localStorage.getItem("sharingOn") === "1") startSharing();
+  updateLocWarning();
   Store.initFirebase().then(ok => {
     $("syncBadge").textContent = ok ? "مزامنة Firebase" : "محلي";
     renderSoldierHome(); renderAdmin();
