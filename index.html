@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/style.css?v=13">
+<link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
 <header class="topbar">
@@ -98,7 +98,7 @@
       <div class="setting-row" data-settings="data"><span>🌐 الاستخدام غير المقيّد للبيانات</span><b>مفعّل</b></div>
       <div class="setting-row" data-settings="notif"><span>🔔 الإشعارات</span><b>مسموح بها</b></div>
       <div class="setting-row" data-settings="app"><span>⏸️ إيقاف النشاط عند عدم الاستخدام</span><b>مقفول</b></div>
-      <a class="btn gold big" style="display:block;text-align:center;text-decoration:none" href="intent:#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;end">⚙️ فتح إعدادات الهاتف</a>
+      <a class="btn gold big" style="display:block;text-align:center;text-decoration:none" id="openPhoneSettings" href="intent:#Intent;action=android.settings.SETTINGS;end">⚙️ فتح إعدادات الهاتف</a>
       <p class="hint">دوسة واحدة تفتح إعدادات التطبيق في الهاتف: ظبط البطارية والبيانات والإشعارات زي ما هو مكتوب فوق وارجع للبرنامج.</p>
       <p class="hint">الخطوات: إعدادات التطبيق ← البطارية ← «بدون قيود»، وبعدين البيانات ← فعّل «السماح في الخلفية». واقفل وضع توفير البطارية أو استثني التطبيق منه.</p>
       <p id="batteryInfo" class="hint"></p>
@@ -113,7 +113,6 @@
     <h2>دخول الأدمن</h2>
     <label>كلمة مرور الأدمن<input id="adminPass" type="password" placeholder="كلمة المرور"></label>
     <button id="adminLoginBtn" class="btn gold big">دخول</button>
-    <p class="hint">كلمة المرور الافتراضية موجودة في ملف js/config.js — غيّرها قبل النشر.</p>
   </div>
 
   <div id="adminPanel" class="hidden">
@@ -201,9 +200,9 @@
 
 <div id="toast" class="toast hidden"></div>
 
-<script src="js/config.js?v=13"></script>
-<script src="js/outlets-data.js?v=13"></script>
-<script src="js/store.js?v=13"></script>
-<script src="js/app.js?v=13"></script>
+<script src="js/config.js?v=14"></script>
+<script src="js/outlets-data.js?v=14"></script>
+<script src="js/store.js?v=14"></script>
+<script src="js/app.js?v=14"></script>
 </body>
 </html>
