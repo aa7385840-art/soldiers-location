@@ -124,6 +124,15 @@
     renderSoldierHome(); renderAdmin();
   });
   $("logoutBtn").addEventListener("click", () => { stopSharing(); Store.setMe(null); renderSoldierHome(); });
+  [["batterySwitch", "batteryUnrestricted", "intent:#Intent;action=android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS;end"],
+   ["dataSwitch", "dataUnrestricted", "intent:#Intent;action=android.settings.DATA_USAGE_SETTINGS;end"]].forEach(([id, key, url]) => {
+    const sw = $(id);
+    sw.checked = localStorage.getItem(key) === "1";
+    sw.addEventListener("change", () => {
+      localStorage.setItem(key, sw.checked ? "1" : "0");
+      if (sw.checked) { toast("اختر التطبيق وخليه بدون قيود وبعدين ارجع"); setTimeout(() => { location.href = url; }, 600); }
+    });
+  });
   let wakeLock = null;
   $("wakeLockBtn").addEventListener("click", async () => {
     try {
