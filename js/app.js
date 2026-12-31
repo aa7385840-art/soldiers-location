@@ -294,6 +294,8 @@
   }
   function mainAdmin() { return Store.state.admins.find(a => a.id === "main"); }
   function renderAdminGate() {
+    document.querySelectorAll(".tab").forEach(t =>
+      t.classList.toggle("hidden", t.dataset.view === "outletsView" && !adminIn));
     $("adminLogin").classList.toggle("hidden", adminIn);
     $("adminPanel").classList.toggle("hidden", !adminIn);
     if (adminIn) renderAdmin();
@@ -554,7 +556,8 @@
     if (!role && currentSoldier()) role = "soldier";
     $("roleGate").classList.add("hidden");
     $("mainTabs").classList.remove("hidden");
-    document.querySelectorAll(".tab").forEach(t => t.classList.remove("hidden"));
+    document.querySelectorAll(".tab").forEach(t =>
+      t.classList.toggle("hidden", t.dataset.view === "outletsView" && !adminIn));
     const home = role === "admin" ? "adminView" : "soldierView";
     document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.view === home));
     document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === home));
