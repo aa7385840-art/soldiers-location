@@ -13,11 +13,11 @@ window.APP_CONFIG = {
   // املأها من Firebase Console > Project settings > Your apps > Web app
   // لو سيبتها فاضية التطبيق يشتغل محليًا على نفس الجهاز بـlocalStorage
   firebase: {
-    apiKey: "",
-    authDomain: "",
-    projectId: "",
-    storageBucket: "",
-    messagingSenderId: "",
-    appId: ""
+    apiKey: "AIzaSyDwHa5dePQx2fTpT4ZPrHlH-QL0zPF1WPM",
+    authDomain: "soldiers-location.firebaseapp.com",
+    projectId: "soldiers-location",
+    storageBucket: "soldiers-location.firebasestorage.app",
+    messagingSenderId: "394014025952",
+    appId: "1:394014025952:web:6ee591d0bcf6b02cd60885"
   }
 };
