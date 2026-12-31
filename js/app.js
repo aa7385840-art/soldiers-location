@@ -124,6 +124,8 @@
     renderSoldierHome(); renderAdmin();
   });
   $("logoutBtn").addEventListener("click", () => { stopSharing(); Store.setMe(null); renderSoldierHome(); });
+  const ops = $("openPhoneSettings");
+  if (ops) ops.addEventListener("click", () => { const st = $("settingsSteps"); if (st) st.hidden = false; toast("اضغط مطولًا على أيقونة التطبيق ثم معلومات التطبيق"); });
   document.querySelectorAll(".setting-row").forEach(row => row.addEventListener("click", async () => {
     const kind = row.dataset.settings;
     if (kind === "notif" && "Notification" in window) {
