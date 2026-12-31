@@ -552,19 +552,9 @@
     let role = localStorage.getItem("appRole");
     if (!role && adminIn) role = "admin";
     if (!role && currentSoldier()) role = "soldier";
-    $("roleGate").classList.toggle("hidden", !!role);
-    $("mainTabs").classList.toggle("hidden", !role);
-    if ($("switchRoleBtn")) $("switchRoleBtn").classList.toggle("hidden", !role);
-    if (!role) {
-      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
-      return;
-    }
-    document.querySelectorAll(".tab").forEach(t => {
-      const show = t.dataset.view === "outletsView" ||
-        (role === "soldier" && t.dataset.view === "soldierView") ||
-        (role === "admin" && t.dataset.view === "adminView");
-      t.classList.toggle("hidden", !show);
-    });
+    $("roleGate").classList.add("hidden");
+    $("mainTabs").classList.remove("hidden");
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("hidden"));
     const home = role === "admin" ? "adminView" : "soldierView";
     document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.view === home));
     document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === home));
