@@ -51,3 +51,8 @@ a{color:var(--gold2)}
 .picker-results button{text-align:right;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0c1d33;color:var(--ink);font-size:16px;cursor:pointer}
 .picker-results button:active,.picker-results button.picked{border-color:var(--gold);background:#1d3557;color:var(--gold2);font-weight:700}
 .selected-outlet{background:#12351f;border:1px solid var(--green);color:#b9f2cf;padding:10px 12px;border-radius:10px;font-weight:700}
+
+#syncBadge{display:none!important}
+.loc-warning{background:#4a2408;border:2px solid var(--orange);border-radius:16px;padding:16px;text-align:center}
+.loc-warning b{color:#ffb26b;font-size:19px}
+.loc-warning p{line-height:1.8;color:var(--ink)}
