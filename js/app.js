@@ -124,6 +124,24 @@
     renderSoldierHome(); renderAdmin();
   });
   $("logoutBtn").addEventListener("click", () => { stopSharing(); Store.setMe(null); renderSoldierHome(); });
+  let wakeLock = null;
+  $("wakeLockBtn").addEventListener("click", async () => {
+    try {
+      if (wakeLock) { await wakeLock.release(); wakeLock = null; $("wakeLockBtn").textContent = "💡 خلي الشاشة صاحية أثناء الخدمة"; toast("تم إيقاف إبقاء الشاشة صاحية"); return; }
+      wakeLock = await navigator.wakeLock.request("screen");
+      $("wakeLockBtn").textContent = "💡 الشاشة صاحية — اضغط للإيقاف";
+      toast("الشاشة هتفضل صاحية طول ما البرنامج مفتوح");
+    } catch (e) { toast("المتصفح لا يدعم إبقاء الشاشة صاحية"); }
+  });
+  $("notifBtn").addEventListener("click", async () => {
+    if (!("Notification" in window)) return toast("المتصفح لا يدعم الإشعارات");
+    const r = await Notification.requestPermission();
+    toast(r === "granted" ? "تم تفعيل الإشعارات ✅" : "الإشعارات مرفوضة — فعّلها من إعدادات التطبيق");
+  });
+  if (navigator.getBattery) navigator.getBattery().then(b => {
+    const show = () => { $("batteryInfo").textContent = "البطارية: " + Math.round(b.level * 100) + "%" + (b.charging ? " (بيشحن)" : ""); };
+    show(); b.addEventListener("levelchange", show); b.addEventListener("chargingchange", show);
+  }).catch(() => {});
   $("saveMyOutletBtn").addEventListener("click", () => {
     const me = currentSoldier();
     if (!me) return;
