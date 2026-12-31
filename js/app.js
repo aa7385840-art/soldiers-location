@@ -1,0 +1,408 @@
+(function () {
+  const $ = id => document.getElementById(id);
+  const outlets = window.OUTLETS_SEED || [];
+  const cfg = window.APP_CONFIG || {};
+  let watchId = null;
+  let sharing = false;
+  let seenAlerts = new Set(JSON.parse(localStorage.getItem("seenAlerts") || "[]"));
+
+  function toast(msg) {
+    const t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
+    setTimeout(() => t.classList.add("hidden"), 3500);
+  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+  function outletById(id) { return outlets.find(o => String(o.id) === String(id)); }
+  function distMeters(a, b) {
+    const R = 6371000, rad = x => x * Math.PI / 180;
+    const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  function soldierStatus(s) {
+    const loc = Store.state.locations[s.id];
+    const staleMs = (cfg.staleMinutes || 5) * 60000;
+    if (!loc || !loc.sharing || Date.now() - loc.at > staleMs) return "off";
+    const o = outletById(s.outletId);
+    if (!o) return "far";
+    return distMeters(loc, o) <= (cfg.inPlaceRadiusMeters || 300) ? "inplace" : "far";
+  }
+  const statusLabel = { inplace: "في مكانه", far: "بعيد", off: "قافل اللوكيشين" };
+  const statusClass = { inplace: "ok", far: "warn", off: "off" };
+
+  // ---------- Tabs ----------
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      tab.classList.add("active");
+      $(tab.dataset.view).classList.add("active");
+      if (tab.dataset.view === "adminView") drawMap();
+    });
+  });
+
+  // ---------- Outlet selects & list ----------
+  function fillOutletSelect(sel, selected) {
+    sel.innerHTML = '<option value="">— اختر المنفذ —</option>' +
+      outlets.map(o => `<option value="${o.id}" ${String(selected) === String(o.id) ? "selected" : ""}>${esc(o.name)}</option>`).join("");
+  }
+  fillOutletSelect($("regOutlet"));
+  fillOutletSelect($("sOutlet"));
+  $("outletCount").textContent = outlets.length;
+
+  function renderOutlets(filter) {
+    const q = (filter || "").trim();
+    const list = outlets.filter(o => !q || o.name.includes(q));
+    $("outletList").innerHTML = list.slice(0, 250).map(o =>
+      `<div class="row"><span>${esc(o.name)} <span class="hint">(${esc(o.status || "شغال")})</span></span>
+       <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${o.lat},${o.lng}">الموقع على الخريطة</a></div>`
+    ).join("") || '<p class="hint">لا توجد نتائج.</p>';
+  }
+  renderOutlets("");
+  $("outletSearch").addEventListener("input", e => renderOutlets(e.target.value));
+
+  // ---------- Soldier ----------
+  function currentSoldier() {
+    const me = Store.state.me;
+    if (!me) return null;
+    return Store.state.soldiers.find(s => s.id === me.id) || me;
+  }
+  function renderSoldierHome() {
+    const me = currentSoldier();
+    $("registerCard").classList.toggle("hidden", !!me);
+    $("soldierHome").classList.toggle("hidden", !me);
+    if (!me) return;
+    $("myName").textContent = me.name;
+    $("myRank").textContent = me.rank || "جندي";
+    const o = outletById(me.outletId);
+    $("myOutlet").textContent = o ? "المنفذ: " + o.name : "لم يُحدد منفذ بعد";
+    renderMyAlerts();
+  }
+  $("registerBtn").addEventListener("click", () => {
+    const name = $("regName").value.trim();
+    const phone = $("regPhone").value.trim();
+    if (name.split(/\s+/).length < 3) return toast("اكتب الاسم الثلاثي كامل");
+    if (!/^01\d{9}$/.test(phone.replace(/\s/g, ""))) return toast("اكتب رقم تليفون صحيح 11 رقم يبدأ بـ01");
+    let s = Store.state.soldiers.find(x => x.phone === phone);
+    if (!s) s = { id: Store.uid() };
+    Object.assign(s, { name, phone, rank: $("regRank").value.trim() || "جندي", outletId: $("regOutlet").value || s.outletId || "" });
+    Store.upsertSoldier(s);
+    Store.setMe(s);
+    if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
+    toast("تم التسجيل، أهلًا " + name);
+    renderSoldierHome(); renderAdmin();
+  });
+  $("logoutBtn").addEventListener("click", () => { stopSharing(); Store.setMe(null); renderSoldierHome(); });
+
+  function stopSharing() {
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = null; sharing = false;
+    const me = currentSoldier();
+    if (me) {
+      const loc = Store.state.locations[me.id] || {};
+      Store.setLocation(me.id, Object.assign({}, loc, { sharing: false, at: Date.now() }));
+    }
+    $("shareBtn").textContent = "📍 شارك موقعي";
+    $("locStatus").textContent = "الموقع: غير مشارك";
+  }
+  $("shareBtn").addEventListener("click", () => {
+    const me = currentSoldier();
+    if (!me) return;
+    if (sharing) { stopSharing(); toast("تم إيقاف مشاركة الموقع"); renderAdmin(); return; }
+    if (!("geolocation" in navigator)) return toast("المتصفح لا يدعم تحديد الموقع");
+    sharing = true;
+    $("shareBtn").textContent = "⏹ إيقاف مشاركة الموقع";
+    $("locStatus").textContent = "الموقع: جارٍ التحديد...";
+    watchId = navigator.geolocation.watchPosition(pos => {
+      const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy), sharing: true, at: Date.now(), name: me.name };
+      Store.setLocation(me.id, loc);
+      const o = outletById(me.outletId);
+      let extra = "";
+      if (o) extra = " — المسافة من منفذك " + Math.round(distMeters(loc, o)) + " متر";
+      $("locStatus").textContent = "الموقع: مشارك الآن" + extra;
+      renderAdmin();
+    }, err => {
+      sharing = false;
+      $("shareBtn").textContent = "📍 شارك موقعي";
+      $("locStatus").textContent = "الموقع: تعذر التحديد — فعّل إذن الموقع والـGPS";
+      toast("فعّل إذن الموقع من إعدادات المتصفح");
+    }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+  });
+
+  $("checkinBtn").addEventListener("click", () => {
+    const me = currentSoldier();
+    if (!me) return;
+    const finish = loc => {
+      const o = outletById(me.outletId);
+      let outletName = o ? o.name : "";
+      if (!o && loc) {
+        let best = null, bd = 1e12;
+        outlets.forEach(x => { const d = distMeters(loc, x); if (d < bd) { bd = d; best = x; } });
+        if (best && bd < 2000) outletName = best.name;
+      }
+      Store.addCheckin({ soldierId: me.id, name: me.name, rank: me.rank || "جندي", outletId: me.outletId || "", outletName, lat: loc ? loc.lat : null, lng: loc ? loc.lng : null, at: Date.now() });
+      $("checkinStatus").textContent = "تم تسجيل حضورك" + (outletName ? " في منفذ " + outletName : "") + " الساعة " + new Date().toLocaleTimeString("ar-EG");
+      toast("تم تسجيل الحضور ✅");
+      renderAdmin();
+    };
+    if ("geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        p => finish({ lat: p.coords.latitude, lng: p.coords.longitude }),
+        () => finish(Store.state.locations[me.id] || null),
+        { enableHighAccuracy: true, timeout: 10000 });
+    } else finish(null);
+  });
+
+  // ---------- Alerts (soldier side) ----------
+  function beep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = 880; g.gain.value = 0.15;
+      o.start(); o.stop(ctx.currentTime + 0.4);
+    } catch (e) {}
+  }
+  function notify(title, body) {
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    beep();
+    if ("Notification" in window && Notification.permission === "granted") {
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body, icon: "icons/icon-192.png", dir: "rtl", lang: "ar" })).catch(() => new Notification(title, { body }));
+      } else new Notification(title, { body });
+    }
+    toast(title + ": " + body);
+  }
+  function myAlerts() {
+    const me = currentSoldier();
+    if (!me) return [];
+    return Store.state.alerts.filter(a => a.target === "all" || a.target === me.id);
+  }
+  function renderMyAlerts() {
+    const list = myAlerts();
+    $("myAlerts").innerHTML = list.length ? list.map(a =>
+      `<div class="alert-item"><b>🔔 تنبيه</b><p>${esc(a.text)}</p><span class="hint">${new Date(a.at).toLocaleString("ar-EG")}</span></div>`
+    ).join("") : '<p class="hint">لا توجد تنبيهات.</p>';
+    list.forEach(a => {
+      if (!seenAlerts.has(a.id)) {
+        seenAlerts.add(a.id);
+        localStorage.setItem("seenAlerts", JSON.stringify([...seenAlerts].slice(-100)));
+        if (Date.now() - a.at < 10 * 60000) notify("تنبيه من الأدمن", a.text);
+      }
+    });
+  }
+
+  // ---------- Admin ----------
+  let adminIn = sessionStorage.getItem("adminIn") === "1";
+  function renderAdminGate() {
+    $("adminLogin").classList.toggle("hidden", adminIn);
+    $("adminPanel").classList.toggle("hidden", !adminIn);
+    if (adminIn) renderAdmin();
+  }
+  $("adminLoginBtn").addEventListener("click", () => {
+    if ($("adminPass").value === (cfg.adminPassword || "")) {
+      adminIn = true; sessionStorage.setItem("adminIn", "1"); renderAdminGate();
+    } else toast("كلمة المرور غير صحيحة");
+  });
+  $("adminLogoutBtn").addEventListener("click", () => { adminIn = false; sessionStorage.removeItem("adminIn"); renderAdminGate(); });
+
+  function renderAdmin() {
+    if (!adminIn) return;
+    const soldiers = Store.state.soldiers;
+    const counts = { inplace: 0, far: 0, off: 0 };
+    soldiers.forEach(s => counts[soldierStatus(s)]++);
+    $("countInplace").textContent = counts.inplace;
+    $("countFar").textContent = counts.far;
+    $("countOff").textContent = counts.off;
+
+    $("alertTarget").innerHTML = '<option value="all">كل الجنود</option>' +
+      soldiers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
+
+    $("soldierList").innerHTML = soldiers.length ? soldiers.map(s => {
+      const st = soldierStatus(s);
+      const loc = Store.state.locations[s.id];
+      const o = outletById(s.outletId);
+      const mapLink = loc && loc.lat ? ` <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${loc.lat},${loc.lng}">موقعه</a>` : "";
+      return `<div class="row"><span><span class="dot ${statusClass[st]}"></span><b>${esc(s.name)}</b> — ${esc(s.rank || "جندي")}<br>
+        <span class="hint">${esc(s.phone || "")} · ${o ? esc(o.name) : "بدون منفذ"} · ${statusLabel[st]}${loc && loc.at ? " · آخر تحديث " + new Date(loc.at).toLocaleTimeString("ar-EG") : ""}</span>${mapLink}</span>
+        <span><button class="btn small" data-edit="${s.id}">تعديل</button>
+        <button class="btn danger" data-del="${s.id}">حذف</button></span></div>`;
+    }).join("") : '<p class="hint">لا يوجد جنود بعد. أضف جنديًا أو استورد من Excel.</p>';
+
+    document.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click", () => {
+      const s = soldiers.find(x => x.id === b.dataset.edit);
+      if (!s) return;
+      $("editId").value = s.id; $("sSerial").value = s.serial || "";
+      $("sName").value = s.name; $("sPhone").value = s.phone || "";
+      $("sRank").value = s.rank || "جندي"; fillOutletSelect($("sOutlet"), s.outletId);
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+    }));
+    document.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
+      const s = soldiers.find(x => x.id === b.dataset.del);
+      if (s && confirm("حذف الجندي " + s.name + "؟")) { Store.deleteSoldier(s.id); renderAdmin(); toast("تم الحذف"); }
+    }));
+
+    const checks = Store.state.checkins.slice(0, 30);
+    $("checkinList").innerHTML = checks.length ? checks.map(c =>
+      `<div class="row"><span><b>${esc(c.name)}</b> — ${esc(c.rank || "جندي")}<br><span class="hint">${esc(c.outletName || "منفذ غير محدد")} · ${new Date(c.at).toLocaleString("ar-EG")}</span></span></div>`
+    ).join("") : '<p class="hint">لا توجد تسجيلات بعد.</p>';
+
+    drawMap();
+  }
+
+  document.querySelectorAll(".stat").forEach(b => b.addEventListener("click", () => {
+    const st = b.dataset.status;
+    const names = Store.state.soldiers.filter(s => soldierStatus(s) === st);
+    const box = $("statusNames");
+    box.classList.remove("hidden");
+    box.innerHTML = `<h3>${statusLabel[st]} (${names.length})</h3>` +
+      (names.length ? names.map(s => `<div class="row"><span>${esc(s.name)} — ${esc(s.rank || "جندي")}</span><span class="hint">${esc((outletById(s.outletId) || {}).name || "")}</span></div>`).join("") : '<p class="hint">لا أحد.</p>');
+  }));
+
+  $("saveSoldierBtn").addEventListener("click", () => {
+    const name = $("sName").value.trim(), phone = $("sPhone").value.trim();
+    if (!name || !phone) return toast("اكتب الاسم ورقم التليفون");
+    Store.upsertSoldier({
+      id: $("editId").value || undefined,
+      serial: $("sSerial").value.trim(), name, phone,
+      rank: $("sRank").value.trim() || "جندي", outletId: $("sOutlet").value
+    });
+    $("editId").value = ""; $("sSerial").value = ""; $("sName").value = ""; $("sPhone").value = "";
+    toast("تم حفظ الجندي"); renderAdmin();
+  });
+  $("clearSoldierBtn").addEventListener("click", () => {
+    $("editId").value = ""; $("sSerial").value = ""; $("sName").value = ""; $("sPhone").value = ""; $("sRank").value = "جندي";
+  });
+
+  $("sendAlertBtn").addEventListener("click", () => {
+    const text = $("alertText").value.trim();
+    if (!text) return toast("اكتب نص التنبيه");
+    Store.addAlert({ text, target: $("alertTarget").value, at: Date.now() });
+    $("alertText").value = "";
+    toast("تم إرسال التنبيه 🔔");
+    renderMyAlerts();
+  });
+
+  // ---------- Excel / CSV import ----------
+  function importRows(rows) {
+    let added = 0, updated = 0;
+    rows.forEach(r => {
+      const vals = Object.values(r).map(v => String(v == null ? "" : v).trim());
+      const name = r["الاسم"] || r["الاسم الثلاثي"] || r["name"] || vals[1] || "";
+      const phone = String(r["رقم التليفون"] || r["التليفون"] || r["phone"] || vals[2] || "").replace(/\s/g, "");
+      if (!name || !phone) return;
+      const serial = r["مسلسل"] || r["serial"] || vals[0] || "";
+      const rank = r["الدرجة"] || r["rank"] || vals[3] || "جندي";
+      const existing = Store.state.soldiers.find(x => x.phone === phone);
+      Store.upsertSoldier(Object.assign({}, existing || {}, {
+        id: existing ? existing.id : undefined,
+        serial: String(serial), name: String(name), phone, rank: String(rank) || "جندي",
+        outletId: existing ? existing.outletId : ""
+      }));
+      existing ? updated++ : added++;
+    });
+    $("importStatus").textContent = `تم الاستيراد: ${added} جديد، ${updated} محدّث.`;
+    toast("تم استيراد الجنود ✅");
+    renderAdmin();
+  }
+  $("excelFile").addEventListener("change", e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (/\.csv$/i.test(file.name)) {
+      file.text().then(text => {
+        const lines = text.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+        const head = lines[0].split(",").map(h => h.trim());
+        const rows = lines.slice(1).map(line => {
+          const cells = line.split(",");
+          const obj = {}; head.forEach((h, i) => obj[h] = (cells[i] || "").trim());
+          return obj;
+        });
+        importRows(rows);
+      });
+      return;
+    }
+    const loadXlsx = () => new Promise((res, rej) => {
+      if (window.XLSX) return res();
+      const s = document.createElement("script");
+      s.src = "https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js";
+      s.onload = res; s.onerror = rej; document.head.appendChild(s);
+    });
+    loadXlsx().then(() => file.arrayBuffer()).then(buf => {
+      const wb = XLSX.read(buf);
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
+      importRows(rows);
+    }).catch(() => toast("تعذر قراءة ملف Excel — جرّب CSV أو تأكد من الإنترنت"));
+  });
+
+  $("exportBtn").addEventListener("click", () => {
+    const rows = [["مسلسل", "الاسم", "رقم التليفون", "الدرجة", "المنفذ", "الحالة"]];
+    Store.state.soldiers.forEach(s => rows.push([s.serial || "", s.name, s.phone, s.rank || "جندي", (outletById(s.outletId) || {}).name || "", statusLabel[soldierStatus(s)]]));
+    const csv = "\uFEFF" + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = "الجنود.csv"; a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  // ---------- Canvas map ----------
+  function drawMap() {
+    const cv = $("map");
+    if (!cv || !adminIn) return;
+    const ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height, pad = 30;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#0c1d33"; ctx.fillRect(0, 0, W, H);
+    const pts = outlets.concat(Object.values(Store.state.locations).filter(l => l.lat));
+    if (!pts.length) return;
+    let minLat = 1e9, maxLat = -1e9, minLng = 1e9, maxLng = -1e9;
+    pts.forEach(p => { minLat = Math.min(minLat, p.lat); maxLat = Math.max(maxLat, p.lat); minLng = Math.min(minLng, p.lng); maxLng = Math.max(maxLng, p.lng); });
+    const X = lng => pad + (lng - minLng) / (maxLng - minLng || 1) * (W - 2 * pad);
+    const Y = lat => H - pad - (lat - minLat) / (maxLat - minLat || 1) * (H - 2 * pad);
+    ctx.strokeStyle = "#1d3557";
+    for (let i = 1; i < 6; i++) {
+      ctx.beginPath(); ctx.moveTo(pad + i * (W - 2 * pad) / 6, pad); ctx.lineTo(pad + i * (W - 2 * pad) / 6, H - pad); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pad, pad + i * (H - 2 * pad) / 6); ctx.lineTo(W - pad, pad + i * (H - 2 * pad) / 6); ctx.stroke();
+    }
+    ctx.fillStyle = "#c9a227";
+    outlets.forEach(o => { ctx.beginPath(); ctx.arc(X(o.lng), Y(o.lat), 3, 0, 7); ctx.fill(); });
+    Store.state.soldiers.forEach(s => {
+      const loc = Store.state.locations[s.id];
+      if (!loc || !loc.lat) return;
+      const st = soldierStatus(s);
+      ctx.fillStyle = st === "inplace" ? "#2ecc71" : st === "far" ? "#e07b24" : "#95a5b8";
+      ctx.beginPath(); ctx.arc(X(loc.lng), Y(loc.lat), 8, 0, 7); ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.font = "bold 15px Tahoma"; ctx.textAlign = "center";
+      ctx.fillText(s.name.split(" ")[0], X(loc.lng), Y(loc.lat) - 14);
+    });
+  }
+
+  // ---------- PWA install ----------
+  let deferredPrompt = null;
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault(); deferredPrompt = e;
+    $("installBanner").classList.remove("hidden");
+  });
+  if (!window.matchMedia("(display-mode: standalone)").matches) {
+    setTimeout(() => { if (!deferredPrompt) $("installBanner").classList.remove("hidden"); }, 1500);
+  }
+  $("installBtn").addEventListener("click", async () => {
+    if (deferredPrompt) { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; $("installBanner").classList.add("hidden"); }
+    else {
+      const hint = $("installHint");
+      hint.classList.remove("hidden");
+      hint.textContent = "أندرويد: قائمة المتصفح ⋮ ثم «تثبيت التطبيق». آيفون: زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».";
+    }
+  });
+  $("installClose").addEventListener("click", () => $("installBanner").classList.add("hidden"));
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  // ---------- Init ----------
+  Store.onChange(() => { renderMyAlerts(); if (adminIn) renderAdmin(); });
+  renderSoldierHome();
+  renderAdminGate();
+  Store.initFirebase().then(ok => {
+    $("syncBadge").textContent = ok ? "مزامنة Firebase" : "محلي";
+    renderSoldierHome(); renderAdmin();
+  });
+  setInterval(() => { if (adminIn) renderAdmin(); }, 30000);
+})();

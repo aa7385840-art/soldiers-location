@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a1628">
+<title>مستقبل مصر — أمن المنافذ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <img src="icons/logo.jpg" alt="مستقبل مصر" class="logo">
+  <div>
+    <h1>مستقبل مصر</h1>
+    <p>أمن المنافذ — متابعة الجنود</p>
+  </div>
+  <span id="syncBadge" class="badge">محلي</span>
+</header>
+
+<div id="installBanner" class="install hidden">
+  <span>ثبّت التطبيق على موبايلك عشان يفتح بسرعة وتوصلك التنبيهات.</span>
+  <button id="installBtn" class="btn gold">تثبيت التطبيق</button>
+  <button id="installClose" class="btn ghost">بعدين</button>
+  <p id="installHint" class="hint hidden"></p>
+</div>
+
+<nav class="tabs">
+  <button class="tab active" data-view="soldierView">الجندي</button>
+  <button class="tab" data-view="adminView">لوحة الأدمن</button>
+  <button class="tab" data-view="outletsView">المنافذ (<span id="outletCount">199</span>)</button>
+</nav>
+
+<main>
+<!-- ============ Soldier ============ -->
+<section id="soldierView" class="view active">
+  <div id="registerCard" class="card">
+    <h2>تسجيل الجندي</h2>
+    <label>الاسم الثلاثي<input id="regName" placeholder="مثال: أحمد محمد علي" autocomplete="name"></label>
+    <label>رقم التليفون<input id="regPhone" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel"></label>
+    <label>الدرجة<input id="regRank" value="جندي"></label>
+    <label>المنفذ المكلف به<select id="regOutlet"></select></label>
+    <button id="registerBtn" class="btn gold big">تسجيل</button>
+    <p class="hint">الموقع لا يُشارك إلا بموافقتك وبضغطة زر «شارك موقعي»، وتقدر توقفه في أي وقت. لازم إنترنت عشان الموقع يوصل.</p>
+  </div>
+
+  <div id="soldierHome" class="hidden">
+    <div class="card identity">
+      <img src="icons/logo.jpg" alt="" class="logo big-logo">
+      <h2 id="myName"></h2>
+      <p class="rank" id="myRank"></p>
+      <p id="myOutlet" class="hint"></p>
+      <p id="locStatus" class="status">الموقع: غير مشارك</p>
+    </div>
+    <button id="shareBtn" class="btn gold big">📍 شارك موقعي</button>
+    <button id="checkinBtn" class="btn green big">✅ أنا فرد الأمن هنا دلوقت</button>
+    <p id="checkinStatus" class="hint center"></p>
+    <div class="card">
+      <h3>التنبيهات</h3>
+      <div id="myAlerts"><p class="hint">لا توجد تنبيهات.</p></div>
+    </div>
+    <button id="logoutBtn" class="btn ghost">تسجيل خروج</button>
+  </div>
+</section>
+
+<!-- ============ Admin ============ -->
+<section id="adminView" class="view">
+  <div id="adminLogin" class="card">
+    <h2>دخول الأدمن</h2>
+    <label>كلمة مرور الأدمن<input id="adminPass" type="password" placeholder="كلمة المرور"></label>
+    <button id="adminLoginBtn" class="btn gold big">دخول</button>
+    <p class="hint">كلمة المرور الافتراضية موجودة في ملف js/config.js — غيّرها قبل النشر.</p>
+  </div>
+
+  <div id="adminPanel" class="hidden">
+    <div class="stats">
+      <button class="stat ok" data-status="inplace"><b id="countInplace">0</b><span>في مكانه</span></button>
+      <button class="stat warn" data-status="far"><b id="countFar">0</b><span>بعيد</span></button>
+      <button class="stat off" data-status="off"><b id="countOff">0</b><span>قافل اللوكيشين</span></button>
+    </div>
+    <div id="statusNames" class="card hidden"></div>
+
+    <div class="card">
+      <h3>الخريطة الحية</h3>
+      <canvas id="map" width="900" height="560"></canvas>
+      <p class="hint">نقط ذهبية = منافذ، خضراء = في مكانه، برتقالية = بعيد. اضغط على اسم جندي في القائمة لفتح موقعه على خرائط جوجل.</p>
+    </div>
+
+    <div class="card">
+      <h3>إرسال تنبيه</h3>
+      <label>نص التنبيه<textarea id="alertText" rows="2" placeholder="اكتب التنبيه..."></textarea></label>
+      <label>إلى<select id="alertTarget"><option value="all">كل الجنود</option></select></label>
+      <button id="sendAlertBtn" class="btn gold">إرسال التنبيه 🔔</button>
+      <p class="hint">يوصل بإشعار واهتزاز وصوت داخل التطبيق. لو التطبيق مقفول يظهر عند فتحه (حدود المتصفح).</p>
+    </div>
+
+    <div class="card">
+      <h3>الجنود</h3>
+      <div id="soldierList"></div>
+      <h4>إضافة / تعديل جندي</h4>
+      <input type="hidden" id="editId">
+      <label>مسلسل<input id="sSerial" inputmode="numeric"></label>
+      <label>الاسم الثلاثي<input id="sName"></label>
+      <label>رقم التليفون<input id="sPhone" inputmode="tel"></label>
+      <label>الدرجة<input id="sRank" value="جندي"></label>
+      <label>المنفذ<select id="sOutlet"></select></label>
+      <button id="saveSoldierBtn" class="btn gold">حفظ الجندي</button>
+      <button id="clearSoldierBtn" class="btn ghost">تفريغ</button>
+    </div>
+
+    <div class="card">
+      <h3>استيراد الجنود من Excel</h3>
+      <p class="hint">الأعمدة: مسلسل، الاسم، رقم التليفون، الدرجة (اختياري). يدعم Excel وCSV.</p>
+      <input type="file" id="excelFile" accept=".xlsx,.xls,.csv">
+      <button id="exportBtn" class="btn">تصدير الجنود CSV</button>
+      <p id="importStatus" class="hint"></p>
+    </div>
+
+    <div class="card">
+      <h3>تسجيلات الحضور الأخيرة</h3>
+      <div id="checkinList"><p class="hint">لا توجد تسجيلات بعد.</p></div>
+    </div>
+    <button id="adminLogoutBtn" class="btn ghost">خروج الأدمن</button>
+  </div>
+</section>
+
+<!-- ============ Outlets ============ -->
+<section id="outletsView" class="view">
+  <div class="card">
+    <h2>المنافذ</h2>
+    <input id="outletSearch" placeholder="ابحث باسم المنفذ...">
+    <div id="outletList"></div>
+  </div>
+</section>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="js/config.js"></script>
+<script src="js/outlets-data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
