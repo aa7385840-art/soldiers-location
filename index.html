@@ -91,6 +91,17 @@
       <h3>التنبيهات</h3>
       <div id="myAlerts"><p class="hint">لا توجد تنبيهات.</p></div>
     </div>
+    <div class="card">
+      <h3>إعدادات التشغيل في الخلفية</h3>
+      <p class="hint">عشان الموقع يفضل يتحدث والبرنامج في الخلفية، خلي البطارية والبيانات «بدون قيود». الأزرار دي تفتح إعدادات الموبايل على طول وانت تختار:</p>
+      <a class="btn gold big" style="display:block;text-align:center;text-decoration:none" href="intent:#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;end">⚙️ إعدادات التطبيق (البطارية والبيانات)</a>
+      <a class="btn big" style="display:block;text-align:center;text-decoration:none" href="intent:#Intent;action=android.settings.BATTERY_SAVER_SETTINGS;end">🔋 إعدادات توفير البطارية</a>
+      <a class="btn big" style="display:block;text-align:center;text-decoration:none" href="intent:#Intent;action=android.settings.DATA_ROAMING_SETTINGS;end">📶 إعدادات البيانات</a>
+      <p class="hint">الخطوات: إعدادات التطبيق ← البطارية ← «بدون قيود»، وبعدين البيانات ← فعّل «السماح في الخلفية». واقفل وضع توفير البطارية أو استثني التطبيق منه.</p>
+      <p id="batteryInfo" class="hint"></p>
+      <button id="wakeLockBtn" class="btn">💡 خلي الشاشة صاحية أثناء الخدمة</button>
+      <button id="notifBtn" class="btn">🔔 تفعيل الإشعارات</button>
+    </div>
     <button id="logoutBtn" class="btn ghost">تسجيل خروج</button>
   </div>
 </section>
