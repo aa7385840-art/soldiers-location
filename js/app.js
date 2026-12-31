@@ -89,8 +89,11 @@
   function currentSoldier() {
     const me = Store.state.me;
     if (!me) return null;
-    return Store.state.soldiers.find(s => s.id === me.id) || me;
+    const found = Store.state.soldiers.find(s => s.id === me.id);
+    if (found && found.deleted) return null;
+    return found || me;
   }
+  function activeSoldiers() { return Store.state.soldiers.filter(s => !s.deleted); }
   function renderSoldierHome() {
     const me = currentSoldier();
     $("registerCard").classList.toggle("hidden", !!me);
@@ -257,21 +260,66 @@
 
   // ---------- Admin ----------
   let adminIn = sessionStorage.getItem("adminIn") === "1";
+  let currentAdminId = sessionStorage.getItem("adminId") || "main";
+  async function hashPass(t) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("mostaqbal:" + t));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  function mainAdmin() { return Store.state.admins.find(a => a.id === "main"); }
   function renderAdminGate() {
     $("adminLogin").classList.toggle("hidden", adminIn);
     $("adminPanel").classList.toggle("hidden", !adminIn);
     if (adminIn) renderAdmin();
   }
-  $("adminLoginBtn").addEventListener("click", () => {
-    if ($("adminPass").value === (cfg.adminPassword || "")) {
-      adminIn = true; sessionStorage.setItem("adminIn", "1"); localStorage.setItem("appRole", "admin"); applyRole(); renderAdminGate();
+  $("adminLoginBtn").addEventListener("click", async () => {
+    const pass = $("adminPass").value;
+    const h = await hashPass(pass);
+    const main = mainAdmin();
+    let okId = null;
+    if (main && main.passHash) { if (h === main.passHash) okId = "main"; }
+    else if (pass === (cfg.adminPassword || "")) okId = "main";
+    if (!okId) {
+      const a = Store.state.admins.find(x => x.id !== "main" && x.passHash === h);
+      if (a) okId = a.id;
+    }
+    if (okId) {
+      adminIn = true; currentAdminId = okId;
+      sessionStorage.setItem("adminIn", "1"); sessionStorage.setItem("adminId", okId);
+      localStorage.setItem("appRole", "admin"); applyRole(); renderAdminGate();
+      toast("أهلًا بيك في لوحة الأدمن");
     } else toast("كلمة المرور غير صحيحة");
   });
-  $("adminLogoutBtn").addEventListener("click", () => { adminIn = false; sessionStorage.removeItem("adminIn"); renderAdminGate(); });
+  $("addAdminBtn").addEventListener("click", async () => {
+    const name = $("newAdminName").value.trim(), pass = $("newAdminPass").value;
+    if (!name) return toast("اكتب اسم الأدمن");
+    if (pass.length < 6) return toast("كلمة المرور 6 حروف أو أرقام على الأقل");
+    Store.upsertAdmin({ id: Store.uid(), name, passHash: await hashPass(pass), at: Date.now() });
+    $("newAdminName").value = ""; $("newAdminPass").value = "";
+    toast("تمت إضافة الأدمن " + name + " ✅"); renderAdmin();
+  });
+  $("changePassBtn").addEventListener("click", async () => {
+    const cur = $("curAdminPass").value, n1 = $("newMyPass").value, n2 = $("newMyPass2").value;
+    if (n1.length < 6) return toast("كلمة المرور الجديدة 6 على الأقل");
+    if (n1 !== n2) return toast("كلمة المرور الجديدة وتأكيدها مش زي بعض");
+    const curHash = await hashPass(cur);
+    if (currentAdminId === "main") {
+      const main = mainAdmin();
+      const ok = main && main.passHash ? curHash === main.passHash : cur === (cfg.adminPassword || "");
+      if (!ok) return toast("كلمة المرور الحالية غير صحيحة");
+      Store.upsertAdmin({ id: "main", name: (main && main.name) || "الأدمن الرئيسي", passHash: await hashPass(n1), at: Date.now() });
+    } else {
+      const me = Store.state.admins.find(a => a.id === currentAdminId);
+      if (!me || curHash !== me.passHash) return toast("كلمة المرور الحالية غير صحيحة");
+      me.passHash = await hashPass(n1); Store.upsertAdmin(me);
+    }
+    $("curAdminPass").value = ""; $("newMyPass").value = ""; $("newMyPass2").value = "";
+    toast("تم تغيير كلمة المرور ✅");
+  });
+  $("adminLogoutBtn").addEventListener("click", () => { adminIn = false; sessionStorage.removeItem("adminIn"); sessionStorage.removeItem("adminId"); renderAdminGate(); });
 
   function renderAdmin() {
     if (!adminIn) return;
-    const soldiers = Store.state.soldiers;
+    const soldiers = activeSoldiers();
     const counts = { inplace: 0, far: 0, off: 0 };
     soldiers.forEach(s => counts[soldierStatus(s)]++);
     $("countInplace").textContent = counts.inplace;
@@ -281,17 +329,41 @@
     $("alertTarget").innerHTML = '<option value="all">كل الجنود</option>' +
       soldiers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
 
-    $("soldierList").innerHTML = soldiers.length ? soldiers.map(s => {
+    const q = normAr(($("soldierSearch").value || ""));
+    const shown = Store.state.soldiers.filter(s => !q ||
+      normAr(s.name).includes(q) || (s.phone || "").includes(q) ||
+      normAr((outletById(s.outletId) || {}).name || "").includes(q));
+    $("soldierList").innerHTML = shown.length ? shown.map(s => {
       const st = soldierStatus(s);
       const loc = Store.state.locations[s.id];
       const o = outletById(s.outletId);
       const mapLink = loc && loc.lat ? ` <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${loc.lat},${loc.lng}">موقعه</a>` : "";
+      if (s.deleted) return `<div class="row"><span><b>${esc(s.name)}</b> — ${esc(s.rank || "جندي")} <span class="hint">(محذوف)</span><br>
+        <span class="hint">${esc(s.phone || "")} · ${o ? esc(o.name) : "بدون منفذ"}</span></span>
+        <span><button class="btn small" data-restore="${s.id}">♻️ استرجاع</button>
+        <button class="btn danger" data-purge="${s.id}">حذف نهائي</button></span></div>`;
       return `<div class="row"><span><span class="dot ${statusClass[st]}"></span><b>${esc(s.name)}</b> — ${esc(s.rank || "جندي")}<br>
         <span class="hint">${esc(s.phone || "")} · ${o ? esc(o.name) : "بدون منفذ"} · ${statusLabel[st]}${loc && loc.at ? " · آخر تحديث " + new Date(loc.at).toLocaleTimeString("ar-EG") : ""}</span>${mapLink}</span>
         <span>${st === "off" ? `<button class="btn small" data-loc-alert="${s.id}">🔔 تنبيه فتح اللوكيشين</button>` : ""}
         <button class="btn small" data-edit="${s.id}">تعديل</button>
         <button class="btn danger" data-del="${s.id}">حذف</button></span></div>`;
-    }).join("") : '<p class="hint">لا يوجد جنود بعد. أضف جنديًا أو استورد من Excel.</p>';
+    }).join("") : '<p class="hint">لا توجد نتائج. أضف جنديًا من النموذج تحت أو استورد من Excel.</p>';
+    document.querySelectorAll("[data-restore]").forEach(b => b.addEventListener("click", () => {
+      Store.restoreSoldier(b.dataset.restore); renderAdmin(); toast("تم استرجاع الجندي ✅");
+    }));
+    document.querySelectorAll("[data-purge]").forEach(b => b.addEventListener("click", () => {
+      const s = Store.state.soldiers.find(x => x.id === b.dataset.purge);
+      if (s && confirm("حذف نهائي للجندي " + s.name + "؟ مش هتقدر تسترجعه بعد كده.")) { Store.purgeSoldier(s.id); renderAdmin(); toast("تم الحذف النهائي"); }
+    }));
+    const admins = [{ id: "main", name: (mainAdmin() || {}).name || "الأدمن الرئيسي" }]
+      .concat(Store.state.admins.filter(a => a.id !== "main"));
+    $("adminList").innerHTML = admins.map(a =>
+      `<div class="row"><span>🛡️ <b>${esc(a.name)}</b>${a.id === currentAdminId ? ' <span class="hint">(أنت)</span>' : ""}</span>
+       ${a.id !== "main" && a.id !== currentAdminId ? `<button class="btn danger" data-del-admin="${a.id}">حذف الأدمن</button>` : ""}</div>`).join("");
+    document.querySelectorAll("[data-del-admin]").forEach(b => b.addEventListener("click", () => {
+      const a = Store.state.admins.find(x => x.id === b.dataset.delAdmin);
+      if (a && confirm("حذف الأدمن " + a.name + "؟")) { Store.deleteAdmin(a.id); renderAdmin(); toast("تم حذف الأدمن"); }
+    }));
 
     document.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click", () => {
       const s = soldiers.find(x => x.id === b.dataset.edit);
@@ -307,7 +379,7 @@
     }));
     document.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
       const s = soldiers.find(x => x.id === b.dataset.del);
-      if (s && confirm("حذف الجندي " + s.name + "؟")) { Store.deleteSoldier(s.id); renderAdmin(); toast("تم الحذف"); }
+      if (s && confirm("حذف الجندي " + s.name + "؟ تقدر تسترجعه بعدين بالبحث عنه.")) { Store.deleteSoldier(s.id); renderAdmin(); toast("تم حذف الجندي — تقدر تسترجعه بالبحث عنه"); }
     }));
 
     const checks = Store.state.checkins.slice(0, 30);
@@ -318,9 +390,10 @@
     drawMap();
   }
 
+  $("soldierSearch").addEventListener("input", () => renderAdmin());
   document.querySelectorAll(".stat").forEach(b => b.addEventListener("click", () => {
     const st = b.dataset.status;
-    const names = Store.state.soldiers.filter(s => soldierStatus(s) === st);
+    const names = activeSoldiers().filter(s => soldierStatus(s) === st);
     const box = $("statusNames");
     box.classList.remove("hidden");
     box.innerHTML = `<h3>${statusLabel[st]} (${names.length})</h3>` +
@@ -406,7 +479,7 @@
 
   $("exportBtn").addEventListener("click", () => {
     const rows = [["مسلسل", "الاسم", "رقم التليفون", "الدرجة", "المنفذ", "الحالة"]];
-    Store.state.soldiers.forEach(s => rows.push([s.serial || "", s.name, s.phone, s.rank || "جندي", (outletById(s.outletId) || {}).name || "", statusLabel[soldierStatus(s)]]));
+    activeSoldiers().forEach(s => rows.push([s.serial || "", s.name, s.phone, s.rank || "جندي", (outletById(s.outletId) || {}).name || "", statusLabel[soldierStatus(s)]]));
     const csv = "\uFEFF" + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -435,7 +508,7 @@
     }
     ctx.fillStyle = "#c9a227";
     outlets.forEach(o => { ctx.beginPath(); ctx.arc(X(o.lng), Y(o.lat), 3, 0, 7); ctx.fill(); });
-    Store.state.soldiers.forEach(s => {
+    activeSoldiers().forEach(s => {
       const loc = Store.state.locations[s.id];
       if (!loc || !loc.lat) return;
       const st = soldierStatus(s);
